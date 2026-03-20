@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Argus — 경쟁 앱 모니터</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; color: #1a1a2e; }
+
+    /* Header */
+    header {
+      background: #1a1a2e;
+      color: white;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3);
+    }
+    header h1 { font-size: 18px; font-weight: 700; letter-spacing: .5px; }
+    header h1 span { color: #4fc3f7; }
+    .header-meta { font-size: 12px; color: #90a4ae; margin-left: auto; }
+    #btn-run {
+      background: #4fc3f7; color: #1a1a2e; border: none; padding: 8px 18px;
+      border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 13px;
+      display: flex; align-items: center; gap: 6px; transition: background .2s;
+    }
+    #btn-run:hover { background: #81d4fa; }
+    #btn-run:disabled { background: #546e7a; color: #90a4ae; cursor: not-allowed; }
+    .spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Layout */
+    .layout { display: flex; height: calc(100vh - 52px); }
+
+    /* Sidebar */
+    aside {
+      width: 220px; min-width: 220px; background: white;
+      border-right: 1px solid #e0e0e0; display: flex; flex-direction: column;
+    }
+    .sidebar-header { padding: 14px 16px; font-size: 11px; font-weight: 700; color: #78909c; text-transform: uppercase; letter-spacing: .8px; border-bottom: 1px solid #f0f0f0; }
+    #app-list { flex: 1; overflow-y: auto; }
+    .app-item {
+      padding: 12px 16px; cursor: pointer; border-bottom: 1px solid #f5f5f5;
+      display: flex; align-items: center; gap: 10px; transition: background .15s;
+    }
+    .app-item:hover { background: #f5f9ff; }
+    .app-item.active { background: #e3f2fd; border-left: 3px solid #1976d2; }
+    .app-item .app-name { font-size: 13px; font-weight: 600; }
+    .app-item .app-id { font-size: 11px; color: #90a4ae; }
+    .app-badge { width: 8px; height: 8px; border-radius: 50%; background: #66bb6a; flex-shrink: 0; }
+    .app-badge.inactive { background: #bdbdbd; }
+    .sidebar-add { padding: 12px 16px; border-top: 1px solid #e0e0e0; }
+    #btn-add-app {
+      width: 100%; padding: 8px; background: #f5f5f5; border: 1px dashed #bdbdbd;
+      border-radius: 6px; cursor: pointer; font-size: 12px; color: #546e7a;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    #btn-add-app:hover { background: #e8f5e9; border-color: #66bb6a; color: #2e7d32; }
+
+    /* Main content */
+    main { flex: 1; overflow-y: auto; padding: 24px; }
+    .empty-state { text-align: center; padding: 80px 20px; color: #90a4ae; }
+    .empty-state h2 { font-size: 18px; margin-bottom: 8px; }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 2px; margin-bottom: 20px; border-bottom: 2px solid #e0e0e0; }
+    .tab {
+      padding: 8px 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+      color: #78909c; border-bottom: 2px solid transparent; margin-bottom: -2px;
+      transition: color .15s;
+    }
+    .tab:hover { color: #1976d2; }
+    .tab.active { color: #1976d2; border-bottom-color: #1976d2; }
+
+    /* App header */
+    .app-header {
+      background: white; border-radius: 10px; padding: 20px 24px;
+      margin-bottom: 20px; display: flex; align-items: center; gap: 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+    }
+    .app-icon { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: #e0e0e0; display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0; }
+    .app-header-info h2 { font-size: 18px; margin-bottom: 4px; }
+    .app-header-info .meta { font-size: 12px; color: #78909c; display: flex; gap: 12px; }
+    .app-actions { margin-left: auto; display: flex; gap: 8px; }
+    .btn-sm {
+      padding: 6px 12px; border-radius: 5px; font-size: 12px; font-weight: 600;
+      cursor: pointer; border: 1px solid #ddd; background: white; color: #546e7a;
+    }
+    .btn-sm:hover { background: #f5f5f5; }
+    .btn-danger { border-color: #ef9a9a; color: #c62828; }
+    .btn-danger:hover { background: #fce4ec; }
+
+    /* Tab panels */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Timeline */
+    .timeline { display: flex; flex-direction: column; gap: 12px; }
+    .timeline-date { font-size: 11px; font-weight: 700; color: #78909c; text-transform: uppercase; letter-spacing: .5px; padding: 4px 0; }
+    .change-card {
+      background: white; border-radius: 8px; padding: 14px 18px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.07); border-left: 3px solid #1976d2;
+    }
+    .change-card .change-field { font-size: 12px; font-weight: 700; color: #1976d2; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .4px; }
+    .change-diff { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+    .old-val { color: #ef5350; background: #fce4ec; padding: 2px 6px; border-radius: 4px; max-width: 45%; word-break: break-all; }
+    .arrow { color: #90a4ae; font-size: 16px; margin-top: 1px; flex-shrink: 0; }
+    .new-val { color: #2e7d32; background: #e8f5e9; padding: 2px 6px; border-radius: 4px; max-width: 45%; word-break: break-all; }
+    .snapshot-info { font-size: 11px; color: #90a4ae; margin-top: 8px; }
+
+    /* Screenshots */
+    .screenshots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+    .screenshot-card { background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
+    .screenshot-card img { width: 100%; height: 280px; object-fit: cover; display: block; }
+    .screenshot-card .ss-meta { padding: 8px 10px; font-size: 11px; color: #78909c; }
+    .section-header { font-size: 12px; font-weight: 700; color: #78909c; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 12px; }
+
+    /* Ads */
+    .ads-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+    .ad-card { background: white; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.08); overflow: hidden; }
+    .ad-card img { width: 100%; height: 200px; object-fit: cover; background: #e0e0e0; }
+    .ad-card .ad-content { padding: 14px 16px; }
+    .ad-card .ad-title { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+    .ad-card .ad-body { font-size: 13px; color: #546e7a; line-height: 1.5; }
+    .ad-card .ad-date { font-size: 11px; color: #90a4ae; margin-top: 8px; }
+
+    /* Add app modal */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.5);
+      display: flex; align-items: center; justify-content: center; z-index: 1000;
+      display: none;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: white; border-radius: 12px; padding: 28px; width: 440px;
+      box-shadow: 0 8px 32px rgba(0,0,0,.2);
+    }
+    .modal h3 { font-size: 16px; margin-bottom: 20px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 600; color: #546e7a; margin-bottom: 4px; }
+    .form-group input {
+      width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px;
+      font-size: 13px; outline: none; transition: border-color .15s;
+    }
+    .form-group input:focus { border-color: #1976d2; }
+    .form-group .hint { font-size: 11px; color: #90a4ae; margin-top: 3px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+    .btn-primary { background: #1976d2; color: white; border: none; padding: 9px 20px; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 13px; }
+    .btn-primary:hover { background: #1565c0; }
+    .btn-cancel { background: white; color: #546e7a; border: 1px solid #ddd; padding: 9px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+
+    /* Lightbox */
+    .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; align-items: center; justify-content: center; z-index: 2000; }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 90vw; max-height: 90vh; object-fit: contain; border-radius: 4px; }
+    .lightbox-close { position: absolute; top: 20px; right: 20px; color: white; font-size: 28px; cursor: pointer; line-height: 1; }
+
+    /* Run history */
+    .run-history { margin-top: 24px; }
+    .run-row { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #f0f0f0; font-size: 12px; }
+    .status-badge { padding: 2px 8px; border-radius: 10px; font-weight: 700; font-size: 11px; }
+    .status-done { background: #e8f5e9; color: #2e7d32; }
+    .status-error { background: #fce4ec; color: #c62828; }
+    .status-running { background: #e3f2fd; color: #1565c0; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Arg<span>us</span></h1>
+  <span style="font-size:12px;color:#90a4ae;">경쟁 앱 인텔리전스</span>
+  <span class="header-meta" id="last-run-info"></span>
+  <button id="btn-run" onclick="triggerRun()">
+    <div class="spinner" id="run-spinner"></div>
+    <span id="btn-run-label">지금 수집</span>
+  </button>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="sidebar-header">경쟁 앱</div>
+    <div id="app-list"></div>
+    <div class="sidebar-add">
+      <button id="btn-add-app" onclick="openAddModal()">＋ 앱 추가</button>
+    </div>
+  </aside>
+
+  <main id="main-content">
+    <div class="empty-state" id="empty-state">
+      <h2>📡 경쟁 앱을 선택하세요</h2>
+      <p>왼쪽에서 앱을 선택하거나 새 앱을 추가하세요.</p>
+    </div>
+
+    <div id="app-view" style="display:none">
+      <div class="app-header" id="app-header-bar"></div>
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('timeline')">타임라인</div>
+        <div class="tab" onclick="switchTab('screenshots')">스크린샷</div>
+        <div class="tab" onclick="switchTab('ads')">광고 크리에이티브</div>
+      </div>
+      <div id="tab-timeline" class="tab-panel active"></div>
+      <div id="tab-screenshots" class="tab-panel"></div>
+      <div id="tab-ads" class="tab-panel"></div>
+    </div>
+  </main>
+</div>
+
+<!-- Add App Modal -->
+<div class="modal-overlay" id="add-modal">
+  <div class="modal">
+    <h3>경쟁 앱 추가</h3>
+    <div class="form-group">
+      <label>앱 이름 *</label>
+      <input type="text" id="f-name" placeholder="말해보카">
+    </div>
+    <div class="form-group">
+      <label>Google Play ID</label>
+      <input type="text" id="f-play" placeholder="com.malhaeboca.app">
+      <div class="hint">Play Store URL에서 id= 이후 부분</div>
+    </div>
+    <div class="form-group">
+      <label>App Store ID</label>
+      <input type="text" id="f-store" placeholder="1234567890">
+      <div class="hint">iTunes URL의 숫자 ID</div>
+    </div>
+    <div class="form-group">
+      <label>Meta 페이지 ID</label>
+      <input type="text" id="f-meta" placeholder="123456789012345">
+      <div class="hint">Facebook 페이지 숫자 ID (선택)</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeAddModal()">취소</button>
+      <button class="btn-primary" onclick="addApp()">추가</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <span class="lightbox-close">✕</span>
+  <img id="lightbox-img" src="">
+</div>
+
+<script>
+let selectedAppId = null;
+let apps = [];
+
+async function loadApps() {
+  try {
+    const res = await fetch('/api/apps');
+    apps = await res.json();
+    renderSidebar();
+  } catch(e) { console.error(e); }
+}
+
+function renderSidebar() {
+  const list = document.getElementById('app-list');
+  if (apps.length === 0) {
+    list.innerHTML = '<div style="padding:20px;text-align:center;color:#90a4ae;font-size:12px;">앱이 없습니다</div>';
+    return;
+  }
+  list.innerHTML = apps.map(a => `
+    <div class="app-item ${a.id === selectedAppId ? 'active' : ''}" onclick="selectApp(${a.id})">
+      <div class="app-badge ${a.is_active ? '' : 'inactive'}"></div>
+      <div>
+        <div class="app-name">${a.name}</div>
+        <div class="app-id">${a.play_id || a.store_id || '—'}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function selectApp(id) {
+  selectedAppId = id;
+  renderSidebar();
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('app-view').style.display = 'block';
+
+  const app = apps.find(a => a.id === id);
+  renderAppHeader(app);
+  await loadTimeline(id);
+  await loadScreenshots(id);
+  await loadAds(id);
+  switchTab('timeline');
+}
+
+function renderAppHeader(app) {
+  const el = document.getElementById('app-header-bar');
+  el.innerHTML = `
+    <div class="app-icon">📱</div>
+    <div class="app-header-info">
+      <h2>${app.name}</h2>
+      <div class="meta">
+        ${app.play_id ? `<span>Play: ${app.play_id}</span>` : ''}
+        ${app.store_id ? `<span>Store: ${app.store_id}</span>` : ''}
+        ${app.meta_page_id ? `<span>Meta: ${app.meta_page_id}</span>` : ''}
+      </div>
+    </div>
+    <div class="app-actions">
+      <button class="btn-sm btn-danger" onclick="deleteApp(${app.id})">삭제</button>
+    </div>
+  `;
+}
+
+async function loadTimeline(appId) {
+  const panel = document.getElementById('tab-timeline');
+  try {
+    const res = await fetch(`/api/apps/${appId}/changes`);
+    const changes = await res.json();
+
+    if (changes.length === 0) {
+      panel.innerHTML = '<div style="text-align:center;padding:40px;color:#90a4ae;">변경 이력이 없습니다.<br>수집을 실행하면 변경사항이 표시됩니다.</div>';
+      return;
+    }
+
+    const grouped = {};
+    changes.forEach(c => {
+      const date = c.detected_at.split('T')[0].split(' ')[0];
+      if (!grouped[date]) grouped[date] = [];
+      grouped[date].push(c);
+    });
+
+    panel.innerHTML = '<div class="timeline">' +
+      Object.entries(grouped).sort(([a],[b]) => b.localeCompare(a)).map(([date, items]) => `
+        <div class="timeline-date">${date}</div>
+        ${items.map(c => `
+          <div class="change-card">
+            <div class="change-field">${fieldLabel(c.field)}</div>
+            <div class="change-diff">
+              <span class="old-val">${truncate(c.old_value, 60) || '(없음)'}</span>
+              <span class="arrow">→</span>
+              <span class="new-val">${truncate(c.new_value, 60) || '(없음)'}</span>
+            </div>
+          </div>
+        `).join('')}
+      `).join('') +
+    '</div>';
+  } catch(e) { panel.innerHTML = '<div style="padding:20px;color:#ef5350;">데이터 로딩 실패</div>'; }
+}
+
+async function loadScreenshots(appId) {
+  const panel = document.getElementById('tab-screenshots');
+  try {
+    const res = await fetch(`/api/apps/${appId}/snapshots`);
+    const snapshots = await res.json();
+
+    const screenshots = [];
+    snapshots.forEach(s => {
+      if (s.screenshots_json) {
+        try {
+          const paths = JSON.parse(s.screenshots_json);
+          paths.forEach(p => screenshots.push({ path: p, date: s.collected_at }));
+        } catch(e) {}
+      }
+    });
+
+    if (screenshots.length === 0) {
+      panel.innerHTML = '<div style="text-align:center;padding:40px;color:#90a4ae;">스크린샷이 없습니다.</div>';
+      return;
+    }
+
+    panel.innerHTML = `
+      <div class="section-header">스크린샷 (${screenshots.length}장)</div>
+      <div class="screenshots-grid">
+        ${screenshots.map(s => `
+          <div class="screenshot-card" onclick="openLightbox('${s.path}')">
+            <img src="${s.path}" alt="screenshot" onerror="this.style.height='120px';this.alt='이미지 없음'">
+            <div class="ss-meta">${s.date.split('T')[0].split(' ')[0]}</div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  } catch(e) { panel.innerHTML = '<div style="padding:20px;color:#ef5350;">데이터 로딩 실패</div>'; }
+}
+
+async function loadAds(appId) {
+  const panel = document.getElementById('tab-ads');
+  try {
+    const res = await fetch(`/api/apps/${appId}/ads`);
+    const ads = await res.json();
+
+    if (ads.length === 0) {
+      panel.innerHTML = '<div style="text-align:center;padding:40px;color:#90a4ae;">광고 크리에이티브가 없습니다.<br>Meta 페이지 ID를 설정하고 수집을 실행하세요.</div>';
+      return;
+    }
+
+    panel.innerHTML = `
+      <div class="section-header">광고 크리에이티브 (${ads.length}개)</div>
+      <div class="ads-grid">
+        ${ads.map(ad => `
+          <div class="ad-card">
+            ${ad.local_path ? `<img src="${ad.local_path}" alt="ad" onerror="this.style.display='none'">` : ''}
+            <div class="ad-content">
+              ${ad.title ? `<div class="ad-title">${ad.title}</div>` : ''}
+              ${ad.body ? `<div class="ad-body">${truncate(ad.body, 120)}</div>` : ''}
+              <div class="ad-date">${ad.collected_at.split('T')[0].split(' ')[0]}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  } catch(e) { panel.innerHTML = '<div style="padding:20px;color:#ef5350;">데이터 로딩 실패</div>'; }
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const names = ['timeline', 'screenshots', 'ads'];
+    t.classList.toggle('active', names[i] === name);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+async function triggerRun() {
+  const btn = document.getElementById('btn-run');
+  const spinner = document.getElementById('run-spinner');
+  const label = document.getElementById('btn-run-label');
+  btn.disabled = true;
+  spinner.style.display = 'block';
+  label.textContent = '수집 중...';
+
+  try {
+    await fetch('/api/jobs/run', { method: 'POST' });
+    await loadRunHistory();
+    setTimeout(async () => {
+      if (selectedAppId) await selectApp(selectedAppId);
+      btn.disabled = false;
+      spinner.style.display = 'none';
+      label.textContent = '지금 수집';
+    }, 3000);
+  } catch(e) {
+    btn.disabled = false;
+    spinner.style.display = 'none';
+    label.textContent = '지금 수집';
+  }
+}
+
+async function loadRunHistory() {
+  try {
+    const res = await fetch('/api/jobs/runs');
+    const runs = await res.json();
+    if (runs.length > 0) {
+      const last = runs[0];
+      document.getElementById('last-run-info').textContent =
+        `마지막 수집: ${(last.finished_at || last.started_at).split('T')[0].split(' ')[0]} ${last.status === 'done' ? '✓' : last.status}`;
+    }
+  } catch(e) {}
+}
+
+function openAddModal() { document.getElementById('add-modal').classList.add('open'); }
+function closeAddModal() {
+  document.getElementById('add-modal').classList.remove('open');
+  ['f-name','f-play','f-store','f-meta'].forEach(id => document.getElementById(id).value = '');
+}
+
+async function addApp() {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) { alert('앱 이름을 입력하세요.'); return; }
+  const play_id = document.getElementById('f-play').value.trim() || null;
+  const store_id = document.getElementById('f-store').value.trim() || null;
+  const meta_page_id = document.getElementById('f-meta').value.trim() || null;
+  if (!play_id && !store_id) { alert('Google Play ID 또는 App Store ID 중 하나는 입력하세요.'); return; }
+
+  try {
+    const res = await fetch('/api/apps', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, play_id, store_id, meta_page_id }),
+    });
+    if (!res.ok) throw new Error('Failed');
+    closeAddModal();
+    await loadApps();
+  } catch(e) { alert('앱 추가에 실패했습니다.'); }
+}
+
+async function deleteApp(id) {
+  if (!confirm('이 앱을 삭제하시겠습니까?')) return;
+  try {
+    await fetch(`/api/apps/${id}`, { method: 'DELETE' });
+    selectedAppId = null;
+    document.getElementById('app-view').style.display = 'none';
+    document.getElementById('empty-state').style.display = 'block';
+    await loadApps();
+  } catch(e) { alert('삭제에 실패했습니다.'); }
+}
+
+function openLightbox(src) {
+  document.getElementById('lightbox-img').src = src;
+  document.getElementById('lightbox').classList.add('open');
+}
+function closeLightbox() { document.getElementById('lightbox').classList.remove('open'); }
+
+function fieldLabel(f) {
+  return { version: '버전', whats_new: 'What\'s New', rating: '평점', description: '앱 설명' }[f] || f;
+}
+function truncate(str, n) {
+  if (!str) return str;
+  return str.length > n ? str.slice(0, n) + '...' : str;
+}
+
+// Init
+loadApps();
+loadRunHistory();
+</script>
+</body>
+</html>
