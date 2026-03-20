@@ -8,7 +8,8 @@ from services.change_detector import detect_changes
 
 logger = logging.getLogger(__name__)
 
-IMAGE_BASE_DIR = Path("/app/storage/images")
+_DEFAULT_IMAGE_DIR = Path("/app/storage/images")
+IMAGE_BASE_DIR = _DEFAULT_IMAGE_DIR if _DEFAULT_IMAGE_DIR.parent.exists() else Path("storage/images")
 
 
 async def run_all(db: sqlite3.Connection) -> dict:
